@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <string_view>
+#include <vector>
 
 namespace ancy = cutty::ansi;
 
@@ -353,12 +354,14 @@ void viewer::draw(ancy::writer &w)
 void viewer::draw_image(ancy::writer &w)
 {
     ancy::bitmap image(m_image_size);
+    std::vector<fractals::RGB> row(m_image_size.w);
     bool shadows = m_renderer.fully_calculated();
     for (int y = 0; y < m_image_size.h; ++y)
     {
+        m_renderer.get_colours(y, shadows, row.data());
         for (int x = 0; x < m_image_size.w; ++x)
         {
-            auto c = m_renderer.get_colour(x, y, shadows);
+            auto c = row[x];
             image[{x, y}] = ancy::colour::rgb(fractals::red(c), fractals::green(c), fractals::blue(c));
         }
     }
