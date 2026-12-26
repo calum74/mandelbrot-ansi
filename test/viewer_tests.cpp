@@ -184,12 +184,16 @@ void test_aspect_ratio()
             viewer v(w, {.pixels = pixels, .cell_aspect = cell_aspect});
             wait(v);
             auto &values = v.get_renderer().view.values();
+            auto &coords = v.get_renderer().view.get_coords();
             double n = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
             for (int y = 0; y < values.height(); ++y)
             {
                 for (int x = 0; x < values.width(); ++x)
                 {
-                    if (values(x, y).value == 0)
+                    // Ignore the thin "needle" on the left. It's only visible if a row of pixels is
+                    // exactly on the real axis, and then it's long enough to change the result.
+                    auto [cx, cy] = coords.map_point(values.width(), values.height(), x, y);
+                    if (values(x, y).value == 0 && cx.to_double() > -1.42)
                     {
                         ++n;
                         x1 += x;
