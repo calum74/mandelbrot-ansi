@@ -1,0 +1,7 @@
+[submodule "mandelbrot"]
+	path = mandelbrot
+	url = https://github.com/calum74/mandelbrot.git
+[submodule "cutty"]
+	path = cutty
+	url = https://github.com/calum74/cutty.git
+	branch = calum/ansi

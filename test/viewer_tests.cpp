@@ -1,0 +1,372 @@
+#include "options.hpp"
+#include "status_bar.hpp"
+#include "viewer.hpp"
+
+#include <cutty/test.hpp>
+#include <mandelbrot.hpp>
+
+#include <chrono>
+#include <cmath>
+#include <sstream>
+#include <thread>
+#include <vector>
+
+namespace cy = cutty;
+namespace ancy = cutty::ansi;
+
+using namespace std::chrono_literals;
+
+namespace
+{
+options parse(std::vector<const char *> args)
+{
+    args.insert(args.begin(), "mandelbrot");
+    return parse_options(static_cast<int>(args.size()), args.data());
+}
+
+// Records what is on the screen
+class screen : public ancy::window
+{
+  public:
+    explicit screen(ancy::size s) : window(s, stream()), m_size(s), chars(s.w * s.h)
+    {
+    }
+
+    using window::put;
+    void put(const ancy::character &ch, ancy::position p) override
+    {
+        // Windows are clipped
+        if (p.x >= 0 && p.x < m_size.w && p.y >= 0 && p.y < m_size.h)
+            chars[p.x + p.y * m_size.w] = ch;
+        window::put(ch, p);
+    }
+
+    std::string row(int y) const
+    {
+        std::string result;
+        for (int x = 0; x < m_size.w; ++x)
+        {
+            auto ch = chars[x + y * m_size.w].ch;
+            result += ch < 128 ? static_cast<char>(ch) : '#';
+        }
+        return result;
+    }
+
+    std::string all() const
+    {
+        std::string result;
+        for (int y = 0; y < m_size.h; ++y)
+            result += row(y) + '\n';
+        return result;
+    }
+
+    static std::ostream &stream()
+    {
+        static std::stringstream s;
+        return s;
+    }
+
+    ancy::size m_size;
+    std::vector<ancy::character> chars;
+};
+
+void wait(viewer &v)
+{
+    auto deadline = std::chrono::steady_clock::now() + 20s;
+    while (true)
+    {
+        auto p = v.get_renderer().get_progress();
+        if (!p.calculating && !p.animating)
+            break;
+        cy::check(std::chrono::steady_clock::now() < deadline, "Timed out");
+        std::this_thread::sleep_for(1ms);
+    }
+}
+
+bool contains(const std::string &str, const char *text)
+{
+    return str.find(text) != std::string::npos;
+}
+
+double radius(viewer &v)
+{
+    return std::exp(v.get_renderer().radius().ln_r());
+}
+
+constexpr ancy::mouse_flags left{.valid = true, .button = 0};
+constexpr ancy::mouse_flags wheel_up{.valid = true, .scroll = true, .wheel_y = 1};
+} // namespace
+
+void test_options()
+{
+    cy::check_equal(parse({}).threads, 4);
+    cy::check(parse({}).pixels == ancy::c_1x2);
+    cy::check(!parse({}).cell_aspect);
+    cy::check_equal(parse({"--threads", "8"}).threads, 8);
+    cy::check_equal(parse({"--threads=0"}).threads, 0);
+    cy::check(parse({"--pixels", "1x1"}).pixels == ancy::c_1x1);
+    cy::check_equal(*parse({"--cell-aspect", "2.5"}).cell_aspect, 2.5);
+    cy::check(parse({"--help"}).help);
+
+    for (auto args : std::vector<std::vector<const char *>>{{"--threads"},
+                                                            {"--threads", "x"},
+                                                            {"--threads", "4x"},
+                                                            {"--threads", "-1"},
+                                                            {"--pixels", "3x3"},
+                                                            {"--cell-aspect", "0"},
+                                                            {"--cell-aspect", "nan"},
+                                                            {"--cell-aspect", ""},
+                                                            {"--unknown"},
+                                                            {"file"}})
+        cy::check_throws<invalid_option>([&] { parse(args); });
+}
+
+void test_formats()
+{
+    cy::check_equal(format_eta({}), "--:--");
+    cy::check_equal(format_eta(0.0), "00:00");
+    cy::check_equal(format_eta(61.5), "01:02");
+    cy::check_equal(format_eta(1e9), "99:59");
+    cy::check_equal(format_depth(123.7), "123");
+    cy::check_equal(format_depth(9999), "9999");
+    cy::check(contains(format_depth(1500000), "e"));
+}
+
+void test_status_bar()
+{
+    status_bar s;
+    s.progress.min_depth = 12;
+    s.progress.max_depth = 345;
+    s.progress.points_completed = 50;
+    s.progress.points_total = 100;
+
+    screen wide({100, 1});
+    s.draw(wide, {0, 0}, 100);
+    cy::check(contains(wide.row(0), "Press 'h' for help"));
+    cy::check(contains(wide.row(0), "Depth 12-345"));
+    cy::check(contains(wide.row(0), "Radius "));
+    cy::check(contains(wide.row(0), "###########            --:--"));
+
+    // The text is visible
+    cy::check(wide.chars[1].style.fg == ancy::colour::black && wide.chars[1].style.bg == ancy::colour::white);
+
+    s.completed_seconds = 1.234;
+    s.draw(wide, {0, 0}, 100);
+    cy::check(contains(wide.row(0), "Completed in 1.23 seconds"));
+
+    // Blank whilst zooming
+    s.progress.animating = true;
+    s.draw(wide, {0, 0}, 100);
+    cy::check(!contains(wide.row(0), "Completed"));
+    s.progress.animating = false;
+
+    // Any size is ok. Sections on the left are removed first.
+    for (int width = 1; width < 100; ++width)
+    {
+        screen narrow({width, 1});
+        s.draw(narrow, {0, 0}, width);
+        auto row = narrow.row(0);
+        cy::check(!contains(row, "Press") || contains(row, "Depth"));
+        cy::check(!contains(row, "Depth") || contains(row, "Radius"));
+        cy::check(!contains(row, "Radius") || contains(row, "Completed"));
+    }
+}
+
+void test_aspect_ratio()
+{
+    // Compare the horizontal and vertical spread of the set (black). Its width and height aren't
+    // reliable because the thin parts depend on the resolution.
+    for (auto pixels : {ancy::c_1x1, ancy::c_1x2, ancy::c_2x2})
+    {
+        for (double cell_aspect : {1.0, 2.0, 2.5})
+        {
+            screen w({200, 101});
+            viewer v(w, {.pixels = pixels, .cell_aspect = cell_aspect});
+            wait(v);
+            auto &values = v.get_renderer().view.values();
+            double n = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+            for (int y = 0; y < values.height(); ++y)
+            {
+                for (int x = 0; x < values.width(); ++x)
+                {
+                    if (values(x, y).value == 0)
+                    {
+                        ++n;
+                        x1 += x;
+                        x2 += x * x;
+                        y1 += y;
+                        y2 += y * y;
+                    }
+                }
+            }
+            auto cell = ancy::bitmap_size({1, 1}, pixels);
+            double width = std::sqrt(x2 / n - x1 * x1 / n / n) / cell.w;
+            double height = std::sqrt(y2 / n - y1 * y1 / n / n) / cell.h * cell_aspect;
+            cy::check(std::abs(width / height - 1.19) < 0.04, "Wrong shape");
+        }
+    }
+}
+
+void test_help()
+{
+    screen w({80, 24});
+    viewer v(w, {});
+    wait(v);
+    v.key_press('h');
+    cy::check(contains(w.all(), "Zoom in at the cursor"));
+    cy::check(contains(w.all(), "Quit"));
+    cy::check(contains(w.row(23), "Press 'h' for help") || contains(w.row(23), "Radius"));
+
+    // Other keys do nothing
+    auto r = radius(v);
+    v.key_press('x');
+    cy::check_equal(radius(v), r);
+
+    v.key_press('H');
+    cy::check(!contains(w.all(), "Zoom in at the cursor"));
+
+    v.key_press('Q');
+    cy::check(w.has_quit());
+}
+
+void test_small_windows()
+{
+    for (int width : {1, 2, 5, 40})
+    {
+        for (int height : {1, 2, 3, 10})
+        {
+            screen w({width, height});
+            viewer v(w, {});
+            wait(v);
+            v.draw(w);
+            v.key_press('h');
+        }
+    }
+}
+
+void test_zoom()
+{
+    screen w({80, 25});
+    viewer v(w, {.cell_aspect = 2.0});
+    wait(v);
+    cy::check(std::abs(radius(v) - 2) < 1e-6);
+
+    // Zooming with the wheel doesn't move the point under the cursor
+    auto point = [&](ancy::position p) {
+        auto &view = v.get_renderer().view;
+        auto [x, y] = view.get_coords().map_point(view.width(), view.height(), p.x, p.y);
+        return std::pair(x.to_double(), y.to_double());
+    };
+    auto before = point({20, 11});
+    v.mouse_scroll({20, 5}, wheel_up);
+    auto after = point({20, 11});
+    cy::check(radius(v) < 1.99);
+    cy::check(std::abs(before.first - after.first) < 1e-6 && std::abs(before.second - after.second) < 1e-6);
+    wait(v);
+
+    // The status bar isn't part of the image
+    auto r = radius(v);
+    v.mouse_scroll({20, 24}, wheel_up);
+    cy::check_equal(radius(v), r);
+
+    v.key_press('0');
+    cy::check(std::abs(radius(v) - 2) < 1e-6);
+    wait(v);
+    v.key_press('z');
+    wait(v);
+    cy::check(std::abs(radius(v) - 1) < 1e-6);
+    v.key_press('x');
+    cy::check(std::abs(radius(v) - 2) < 1e-6);
+}
+
+void test_drag()
+{
+    screen w({80, 25});
+    viewer v(w, {.cell_aspect = 2.0});
+    wait(v);
+    auto x = v.get_renderer().view.get_coords().x.to_double();
+    auto y = v.get_renderer().view.get_coords().y.to_double();
+    v.mouse_click({10, 10}, left);
+    v.mouse_move({14, 13}, left);
+    v.mouse_release({14, 13}, left);
+
+    // The image is 24 characters high, and 4 units
+    cy::check(std::abs(v.get_renderer().view.get_coords().x.to_double() - (x - 4 / 12.0 * 1.0)) < 1e-6);
+    cy::check(std::abs(v.get_renderer().view.get_coords().y.to_double() - (y + 3 / 12.0 * 2.0)) < 1e-6);
+    // This isn't a click
+    cy::check(!v.get_renderer().get_progress().animating);
+}
+
+void test_click()
+{
+    screen w({80, 25});
+    viewer v(w, {});
+    wait(v);
+    v.mouse_click({10, 10}, left);
+    v.mouse_release({10, 10}, left);
+    cy::check(v.get_renderer().get_progress().animating);
+
+    // Continues to zoom
+    auto deadline = std::chrono::steady_clock::now() + 20s;
+    while (radius(v) > 0.3)
+    {
+        cy::check(std::chrono::steady_clock::now() < deadline, "Timed out");
+        std::this_thread::sleep_for(10ms);
+    }
+
+    // Another click only stops it
+    v.mouse_click({10, 10}, left);
+    v.mouse_release({10, 10}, left);
+    cy::check(!v.get_renderer().get_progress().animating);
+    wait(v);
+    cy::check(radius(v) < 1);
+}
+
+void test_fractals()
+{
+    screen w({40, 13});
+    viewer v(w, {});
+    const fractals::fractal *expected[] = {&mandeldrop_fractal,  &mandelbrot_fractal,  &mandelbrot3_fractal,
+                                           &mandelbrot4_fractal, &mandelbrot5_fractal, &mandelbrot6_fractal,
+                                           &mandelbrot7_fractal};
+    for (int i = 0; i < 7; ++i)
+    {
+        v.key_press('1' + i);
+        cy::check_equal(v.get_renderer().fractal_name(), expected[i]->name());
+        wait(v);
+    }
+}
+
+void test_resize()
+{
+    screen w({40, 13});
+    viewer v(w, {.cell_aspect = 2.0});
+    v.key_press('c'); // Resize during an animation
+    std::this_thread::sleep_for(50ms);
+    v.on_resize({30, 10});
+    cy::check(!v.get_renderer().get_progress().animating);
+    cy::check_equal(v.get_renderer().view.width(), 30);
+    cy::check_equal(v.get_renderer().view.height(), 18);
+    wait(v);
+}
+
+void test_quit_whilst_busy()
+{
+    // Exiting stops any calculations, without waiting for them
+    for (int i = 0; i < 50; ++i)
+    {
+        screen w({200, 60});
+        viewer v(w, {});
+        if (i % 3 == 1)
+            v.key_press('c');
+        if (i % 3 == 2)
+            v.key_press('f');
+    }
+}
+
+int main(int argc, const char *argv[])
+{
+    return cy::test(argc, argv,
+                    {test_options, test_formats, test_status_bar, test_aspect_ratio, test_help, test_small_windows,
+                     test_zoom, test_drag, test_click, test_fractals, test_resize, test_quit_whilst_busy});
+}
