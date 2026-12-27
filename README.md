@@ -66,7 +66,7 @@ Zooming uses the animation already in the `mandelbrot` library, which continuous
 
 ## Pixels
 
-By default there are two pixels per character, one above the other, drawn using half-block characters with the foreground and background colours. The command line can select another format, for example one pixel per character.
+By default there are four pixels per character, two across and two down, drawn using quadrant characters. A character only has a foreground and a background colour, so the colours are approximate. The command line can select another format, for example `1x2`, which has less detail but exact colours.
 
 Pixels are rectangular, not square, and the image must have the correct aspect ratio in every format. The shape of a pixel is the shape of a character cell divided by the number of pixels in it. Use the cell size reported by the terminal if there is one, otherwise assume that a cell is twice as tall as it is wide **(proposed)**.
 
@@ -77,9 +77,19 @@ The `mandelbrot` library has a pixel aspect ratio, which defaults to 1 so that `
 | Option | Meaning |
 |--------|---------|
 | `--threads <n>` | Number of calculation threads. Default 4, as in `mandelbrot-qt`; 0 for all hardware threads. |
-| `--pixels <format>` | Pixels per character, as `<across>x<down>`: `1x2` (default) or `1x1`. Also `2x2`, `2x3` or `2x4`, which have more detail but approximate colours. |
+| `--pixels <format>` | Pixels per character, as `<across>x<down>`: `2x2` (default), `2x3`, `2x4` or `braille`, which have approximate colours, or `1x1` or `1x2`, which have less detail but exact colours. `2x3` needs a terminal or font that supports Unicode 13, and `2x4` needs Unicode 16. `braille` is `2x4` pixels drawn as dots, for terminals that don't support `2x4`. |
 | `--cell-aspect <ratio>` | Override the height/width ratio of a character cell |
 | `--help` | Show the options |
+
+### Wrong colours in VS Code
+
+In VS Code's terminal, `2x3`, `2x4` and `braille` can have black or white artefacts, because VS Code changes the foreground colour to increase the contrast. To prevent this, add this to `settings.json`:
+
+```json
+"terminal.integrated.minimumContrastRatio": 1
+```
+
+The other formats aren't affected.
 
 ## Not supported
 

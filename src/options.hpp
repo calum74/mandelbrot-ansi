@@ -9,7 +9,7 @@
 struct options
 {
     int threads = 4; // 0 for all hardware threads
-    cutty::ansi::bitmap_style pixels = cutty::ansi::c_1x2;
+    cutty::ansi::bitmap_style pixels = cutty::ansi::c_2x2;
     std::optional<double> cell_aspect; // Height/width of a character
     bool help = false;
 };

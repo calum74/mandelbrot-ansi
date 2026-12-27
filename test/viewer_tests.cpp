@@ -100,11 +100,14 @@ constexpr ancy::mouse_flags wheel_up{.valid = true, .scroll = true, .wheel_y = 1
 void test_options()
 {
     cy::check_equal(parse({}).threads, 4);
-    cy::check(parse({}).pixels == ancy::c_1x2);
+    cy::check(parse({}).pixels == ancy::c_2x2);
     cy::check(!parse({}).cell_aspect);
     cy::check_equal(parse({"--threads", "8"}).threads, 8);
     cy::check_equal(parse({"--threads=0"}).threads, 0);
     cy::check(parse({"--pixels", "1x1"}).pixels == ancy::c_1x1);
+    cy::check(parse({"--pixels", "1x2"}).pixels == ancy::c_1x2);
+    cy::check(parse({"--pixels", "2x4"}).pixels == ancy::c_2x4);
+    cy::check(parse({"--pixels", "braille"}).pixels == ancy::c_braille);
     cy::check_equal(*parse({"--cell-aspect", "2.5"}).cell_aspect, 2.5);
     cy::check(parse({"--help"}).help);
 
@@ -261,9 +264,9 @@ void test_zoom()
         auto [x, y] = view.get_coords().map_point(view.width(), view.height(), p.x, p.y);
         return std::pair(x.to_double(), y.to_double());
     };
-    auto before = point({20, 11});
+    auto before = point({41, 11});
     v.mouse_scroll({20, 5}, wheel_up);
-    auto after = point({20, 11});
+    auto after = point({41, 11});
     cy::check(radius(v) < 1.99);
     cy::check(std::abs(before.first - after.first) < 1e-6 && std::abs(before.second - after.second) < 1e-6);
     wait(v);
@@ -349,7 +352,7 @@ void test_resize()
     std::this_thread::sleep_for(50ms);
     v.on_resize({30, 10});
     cy::check(!v.get_renderer().get_progress().animating);
-    cy::check_equal(v.get_renderer().view.width(), 30);
+    cy::check_equal(v.get_renderer().view.width(), 60);
     cy::check_equal(v.get_renderer().view.height(), 18);
     wait(v);
 }

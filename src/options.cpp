@@ -14,6 +14,7 @@ constexpr struct
     ancy::bitmap_style style;
 } pixel_formats[] = {
     {"1x1", ancy::c_1x1}, {"1x2", ancy::c_1x2}, {"2x2", ancy::c_2x2}, {"2x3", ancy::c_2x3}, {"2x4", ancy::c_2x4},
+    {"braille", ancy::c_braille},
 };
 
 int parse_int(std::string_view name, std::string_view value)
@@ -112,9 +113,11 @@ Explore the Mandelbrot set in a terminal. Press 'h' to list the controls.
 
 Options:
   --threads <n>          Number of calculation threads (default 4, 0 for all)
-  --pixels <format>      Pixels per character, across x down (default 1x2)
+  --pixels <format>      Pixels per character, across x down (default 2x2)
                            1x1, 1x2       exact colours
                            2x2, 2x3, 2x4  more detail, but approximate colours
+                           braille        like 2x4, but drawn as dots
+                         2x3 and 2x4 need Unicode 13 and 16 support
   --cell-aspect <ratio>  Height/width of a character. The default is to ask the
                          terminal, or 2 if it doesn't say.
   --help                 Show this message
