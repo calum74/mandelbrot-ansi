@@ -52,6 +52,7 @@ viewer::viewer(ancy::window &w, const options &o) : widget(&w), m_window(w), m_o
 {
     m_renderer.set_animation_speed(750ms, true);
     m_renderer.set_threading(o.threads);
+    m_renderer.enable_shading(false);
     resize(w.dimensions());
 }
 

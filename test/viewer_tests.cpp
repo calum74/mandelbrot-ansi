@@ -344,6 +344,24 @@ void test_fractals()
     }
 }
 
+void test_shading()
+{
+    screen w({40, 13});
+    viewer v(w, {});
+    wait(v);
+    cy::check(!v.get_renderer().shading_enabled());
+
+    // Going home doesn't turn it on
+    v.key_press('0');
+    wait(v);
+    cy::check(!v.get_renderer().shading_enabled());
+
+    v.key_press('a');
+    cy::check(v.get_renderer().shading_enabled());
+    v.key_press('a');
+    cy::check(!v.get_renderer().shading_enabled());
+}
+
 void test_resize()
 {
     screen w({40, 13});
@@ -375,5 +393,5 @@ int main(int argc, const char *argv[])
 {
     return cy::test(argc, argv,
                     {test_options, test_formats, test_status_bar, test_aspect_ratio, test_help, test_small_windows,
-                     test_zoom, test_drag, test_click, test_fractals, test_resize, test_quit_whilst_busy});
+                     test_zoom, test_drag, test_click, test_fractals, test_shading, test_resize, test_quit_whilst_busy});
 }
