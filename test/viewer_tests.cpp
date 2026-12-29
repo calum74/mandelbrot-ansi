@@ -362,6 +362,41 @@ void test_shading()
     cy::check(!v.get_renderer().shading_enabled());
 }
 
+void test_shading_whilst_calculating()
+{
+    // Large, so that there is time to interrupt it
+    screen w({400, 200});
+    viewer v(w, {});
+    auto &renderer = v.get_renderer();
+    for (int attempt = 0;; ++attempt)
+    {
+        cy::check(attempt < 100, "The calculation was never interrupted");
+        v.key_press('0');
+        // By now, there is a coarse image of the whole view
+        auto deadline = std::chrono::steady_clock::now() + 20s;
+        for (auto p = renderer.get_progress(); p.points_completed < p.points_total / 10; p = renderer.get_progress())
+            cy::check(std::chrono::steady_clock::now() < deadline, "Timed out");
+
+        // Stop calculating, but keep the image
+        renderer.view.set_coords(fractals::view_coords{renderer.view.get_coords()}, false);
+        if (!renderer.fully_calculated())
+            break;
+    }
+
+    auto draw = [&] {
+        v.draw(w);
+        std::vector<ancy::character> result = w.chars;
+        return result;
+    };
+    const auto plain = draw();
+    v.key_press('a');
+    const auto shaded = draw();
+    int different = 0;
+    for (std::size_t i = 0; i < plain.size(); ++i)
+        different += plain[i].style != shaded[i].style;
+    cy::check(different > 1000);
+}
+
 void test_resize()
 {
     screen w({40, 13});
@@ -393,5 +428,6 @@ int main(int argc, const char *argv[])
 {
     return cy::test(argc, argv,
                     {test_options, test_formats, test_status_bar, test_aspect_ratio, test_help, test_small_windows,
-                     test_zoom, test_drag, test_click, test_fractals, test_shading, test_resize, test_quit_whilst_busy});
+                     test_zoom, test_drag, test_click, test_fractals, test_shading,
+                     test_shading_whilst_calculating, test_resize, test_quit_whilst_busy});
 }

@@ -356,10 +356,9 @@ void viewer::draw_image(ancy::writer &w)
 {
     ancy::bitmap image(m_image_size);
     std::vector<fractals::RGB> row(m_image_size.w);
-    bool shadows = m_renderer.fully_calculated();
     for (int y = 0; y < m_image_size.h; ++y)
     {
-        m_renderer.get_colours(y, shadows, row.data());
+        m_renderer.get_colours(y, true, row.data()); // Only has shadows if shading is enabled
         for (int x = 0; x < m_image_size.w; ++x)
         {
             auto c = row[x];
