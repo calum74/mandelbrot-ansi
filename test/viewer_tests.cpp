@@ -4,6 +4,7 @@
 
 #include <cutty/test.hpp>
 #include <mandelbrot.hpp>
+#include <view_parameters.hpp>
 
 #include <chrono>
 #include <cmath>
@@ -367,22 +368,31 @@ void test_shading()
 
 void test_shading_whilst_calculating()
 {
-    // Large, so that there is time to interrupt it
+    // Large and slow, so that there is time to interrupt it
     screen w({400, 200});
     viewer v(w, {});
     auto &renderer = v.get_renderer();
+    fractals::view_parameters params;
+    params.x = "-0.52892475958706580927278758990604";
+    params.y = "-0.66853801918099938242995463616183";
+    params.r = "2.2e-18";
+    params.max_iterations = 90000;
+    const fractals::view_coords coords = params;
     for (int attempt = 0;; ++attempt)
     {
         cy::check(attempt < 100, "The calculation was never interrupted");
-        v.key_press('0');
-        // By now, there is a coarse image of the whole view
-        auto deadline = std::chrono::steady_clock::now() + 20s;
-        for (auto p = renderer.get_progress(); p.points_completed < p.points_total / 10; p = renderer.get_progress())
-            cy::check(std::chrono::steady_clock::now() < deadline, "Timed out");
+        renderer.set_coords(coords);
+        // The image appears in tiles, so wait until some of them are displayed
+        std::this_thread::sleep_for(60ms + attempt * 10ms);
 
         // Stop calculating, but keep the image
-        renderer.view.set_coords(fractals::view_coords{renderer.view.get_coords()}, false);
-        if (!renderer.fully_calculated())
+        renderer.view.set_coords(coords, false);
+        const auto &values = renderer.view.values();
+        int calculated = 0;
+        for (int y = 0; y < values.height(); ++y)
+            for (int x = 0; x < values.width(); ++x)
+                calculated += values(x, y).error == 0;
+        if (!renderer.fully_calculated() && calculated > values.size() / 10)
             break;
     }
 
