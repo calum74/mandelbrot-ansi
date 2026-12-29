@@ -34,7 +34,6 @@ constexpr std::string_view help_text[][2] = {
     {"F", "Find the Mandelbrot at the center of the image"},
     {"0", "Go home"},
     {"", ""},
-    {"1", "Mandeldrop"},
     {"2", "Mandelbrot set"},
     {"3", "Cubic Mandelbrot"},
     {"4-7", "Mandelbrot of power 4-7"},
@@ -172,9 +171,6 @@ void viewer::key_press(char32_t key)
         break;
     case '0':
         go_home();
-        break;
-    case '1':
-        set_fractal(mandeldrop_fractal);
         break;
     case '2':
         set_fractal(mandelbrot_fractal);

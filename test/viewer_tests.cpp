@@ -333,15 +333,18 @@ void test_fractals()
 {
     screen w({40, 13});
     viewer v(w, {});
-    const fractals::fractal *expected[] = {&mandeldrop_fractal,  &mandelbrot_fractal,  &mandelbrot3_fractal,
-                                           &mandelbrot4_fractal, &mandelbrot5_fractal, &mandelbrot6_fractal,
-                                           &mandelbrot7_fractal};
-    for (int i = 0; i < 7; ++i)
+    const fractals::fractal *expected[] = {&mandelbrot_fractal,  &mandelbrot3_fractal, &mandelbrot4_fractal,
+                                           &mandelbrot5_fractal, &mandelbrot6_fractal, &mandelbrot7_fractal};
+    for (int i = 0; i < 6; ++i)
     {
-        v.key_press('1' + i);
+        v.key_press('2' + i);
         cy::check_equal(v.get_renderer().fractal_name(), expected[i]->name());
         wait(v);
     }
+
+    // There's no fractal of power 1
+    v.key_press('1');
+    cy::check_equal(v.get_renderer().fractal_name(), mandelbrot7_fractal.name());
 }
 
 void test_shading()
