@@ -72,7 +72,7 @@ void status_bar::draw(ancy::writer &w, ancy::position p, int width) const
     }
 
     // These are padded so that the other sections don't move around
-    auto radius = std::format("{:<15}", "Radius " + numbers::to_string(progress.radius, 1));
+    auto radius = std::format("{:<17}", "Radius " + numbers::to_string(progress.radius, 1));
     if (!reserve(static_cast<int>(radius.size()) + gap))
         return;
     text(right, radius);
