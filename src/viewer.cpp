@@ -52,9 +52,6 @@ viewer::viewer(ancy::window &w, const options &o) : widget(&w), m_window(w), m_o
     m_renderer.set_animation_speed(750ms, true);
     m_renderer.set_threading(o.threads);
     m_renderer.enable_shading(false);
-    // Finding a symmetry often takes longer than the orbit tree needs to calculate the whole image
-    m_renderer.enable_orbit_tree(true);
-    m_renderer.enable_symmetry(false);
     resize(w.dimensions());
 }
 
